@@ -970,14 +970,18 @@ def get_followers():
         # Convert to serializable format
         followers_data = []
         for user_id, user_info in list(followers.items())[:limit]:
-            followers_data.append({
-                "user_id": str(user_id),
-                "username": user_info.username,
-                "full_name": user_info.full_name,
-                "avatar_url": user_info.profile_pic_url,
-                "is_private": user_info.is_private,
-                "is_verified": getattr(user_info, 'is_verified', False)
-            })
+            try:
+                followers_data.append({
+                    "user_id": str(user_id),
+                    "username": str(user_info.username) if hasattr(user_info, 'username') else str(user_id),
+                    "full_name": str(user_info.full_name) if hasattr(user_info, 'full_name') else "",
+                    "avatar_url": str(user_info.profile_pic_url) if hasattr(user_info, 'profile_pic_url') else "",
+                    "is_private": bool(user_info.is_private) if hasattr(user_info, 'is_private') else False,
+                    "is_verified": bool(getattr(user_info, 'is_verified', False))
+                })
+            except Exception as e:
+                # Skip problematic users
+                continue
         
         return jsonify({
             "items": followers_data,
