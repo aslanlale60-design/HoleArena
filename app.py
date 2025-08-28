@@ -593,20 +593,20 @@ async function loadPlayers() {{
     
     // Initialize player positions
     gameState.players = avatars.map(({{ img, user }}) => {{
-      const angle = Math.random() * Math.PI * 2;
+      const positionAngle = Math.random() * Math.PI * 2;
       const distance = Math.min(gameState.arena.width, gameState.arena.height) * 0.2;
       const centerX = gameState.arena.width / 2;
       const centerY = gameState.arena.height / 2;
       
       // Use consistent speed for all players based on game speed setting
       const baseSpeed = 60 * gameState.settings.gameSpeed;
-      const angle = Math.random() * Math.PI * 2;
-      const vx = Math.cos(angle) * baseSpeed;
-      const vy = Math.sin(angle) * baseSpeed;
+      const velocityAngle = Math.random() * Math.PI * 2;
+      const vx = Math.cos(velocityAngle) * baseSpeed;
+      const vy = Math.sin(velocityAngle) * baseSpeed;
       
       return {{
-        x: centerX + Math.cos(angle) * distance,
-        y: centerY + Math.sin(angle) * distance,
+        x: centerX + Math.cos(positionAngle) * distance,
+        y: centerY + Math.sin(positionAngle) * distance,
         vx: vx,
         vy: vy,
         img: img,
