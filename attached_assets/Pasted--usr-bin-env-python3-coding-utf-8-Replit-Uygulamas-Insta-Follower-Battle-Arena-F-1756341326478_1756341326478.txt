@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Replit Uygulaması: Insta Follower Battle Arena (Flask + Instagrapi + HTML Canvas)
+-------------------------------------------------------------------------------
+• Tek dosya: app.py (bu dosya)
+• Replit'te çalışır: Web sunucu açar, tarayıcıda oyun arayüzü yüklenir
+• Tamamen otomatik ve rastgele fizik: oyuncular çarpışır, deliklere düşen elenir
+• Sona kalan kişi büyük şekilde gösterilir + havai fişek efekti
+• Ayarlar: Arena boyutu, Oyuncu büyüklüğü, Tam ekran modu, Oyun hızı
+• Girişten sonra Oyun otomatik başlamaz; sadece sen "BAŞLAT" deyince başlar
+• Minimal arayüz (gereksiz yazı yok)
+
+Kurulum (Replit):
+1) "Create Repl" → Python seç
+2) Bu dosyayı `app.py` olarak kaydet
+3) `poetry add flask instagrapi requests pillow` (veya Replit Packages panelinden ekle)
+4) Run (Yeşil buton). Konsoldaki URL'ye tıkla
+
+Notlar ve Uyarı:
+- Instagrapi, Instagram'ın resmi API'si değildir. Kullanım şartlarını ihlal edebilir; hesabınız için risk oluşturabilir. Kendi sorumluluğunuzdadır.
+- İlk girişte 2FA veya challenge gelebilir; Replit üzerinde telefon doğrulaması/OTP sürecini takip edin.
+
+"""
+import io
+import os
+import json
+from functools import lru_cache
+
+import requests
+from flask import Flask, request, jsonify, make_response, send_file
+from PIL import Image
+
+# --- Instagram (instagrapi) ---
+try:
+    from instagrapi import Client
+    from instagrapi.exceptions import LoginRequired
+except Exception:
+    Client = None  # Paket yoksa HTML üstünden uyarı çıkar
+
+app = Flask(__name__)
+
+# Basit global oturum (demo). İstersen dosya/DB kullan.
+IG = None
+SESSION_PATH = "ig_session.json"
+
+
+def load_session():
+    global IG
+    if Client is None:
+        return
+    cl = Client()
+    if os.path.exists(SESSION_PATH):
+        try:
+            cl.load_settings(SESSION_PATH)
+        except Exception:
+            pass
+    IG = cl
+
+
+def save_session():
+    if IG is not None:
+        try:
+            IG.dump_settings(SESSION_PATH)
+        except Exception:
+            pass
+
+
+load_session()
+
+
+@app.after_request
+def add_headers(resp):
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+    return resp
+
+
+@app.get("/")
+def index():
+    need_pkg = Client is None
+    html = f"""
+<!DOCTYPE html>
+<html lang=\"tr\">
+<head>
+<meta charset=\"utf-8\"/>
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>
+<title>Insta Follower Battle Arena</title>
+<style>
+  :root {{ --bg:#0b0e14; --fg:#e6e6e6; --muted:#a0a0a0; --accent:#6ee7b7; }}
+  html,body {{ margin:0; height:100%; background:var(--bg); color:var(--fg); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; }}
+  .wrap {{ display:flex; flex-direction:column; height:100%; }}
+  .topbar {{ display:flex; gap:.75rem; align-items:center; padding:.75rem 1rem; border-bottom:1px solid #1b2230; }}
+  input, button, select {{ background:#121826; color:var(--fg); border:1px solid #1b2230; border-radius:.6rem; padding:.55rem .7rem; font-size:.95rem; outline:none; }}
+  button {{ cursor:pointer; }}
+  button.primary {{ background:var(--accent); color:#08352b; border:none; font-weight:700; }}
+  button:disabled {{ opacity:.6; cursor:not-allowed; }}
+  .row {{ display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }}
+  .grow {{ flex:1; }}
+  .hint {{ color:var(--muted); font-size:.85rem; }}
+  #game {{ flex:1; position:relative; display:grid; place-items:center; background:#0e1423; }}
+  canvas {{ display:block; max-width:100%; height:100%; }}
+  .toast {{ position:absolute; top:12px; right:12px; background:#121826; border:1px solid #1b2230; padding:.5rem .75rem; border-radius:.6rem; font-size:.9rem; color:var(--muted); }}
+  .winner {{ position:absolute; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; gap:12px; background:rgba(0,0,0,.45); }}
+  .winner.show {{ display:flex; }}
+  .winner img {{ width:120px; height:120px; border-radius:999px; border:3px solid var(--accent); object-fit:cover; background:#000; }}
+  .uname {{ font-size:1.4rem; font-weight:800; letter-spacing:.3px; }}
+</style>
+</head>
+<body>
+<div class=\"wrap\">
+  <div class=\"topbar\">
+    <div class=\"row grow\">
+      <input id=\"ig_user\" placeholder=\"Instagram kullanıcı adı\" />
+      <input id=\"ig_pass\" type=\"password\" placeholder=\"Şifre\" />
+      <button id=\"login_btn\">Giriş Yap</button>
+      <span class=\"hint\" id=\"login_hint\">{('instagrapi kurulu değil → Replit shell: poetry add instagrapi' if need_pkg else '')}</span>
+    </div>
+    <div class=\"row\">
+      <label> Arena (px): <input id=\"arena_size\" type=\"number\" value=\"800\" min=\"400\" max=\"1400\" style=\"width:92px\"/> </label>
+      <label> Oyuncu çapı (px): <input id=\"player_size\" type=\"number\" value=\"48\" min=\"20\" max=\"120\" style=\"width:72px\"/> </label>
+      <label> Hız x <input id=\"speed\" type=\"number\" value=\"1.0\" step=\"0.1\" min=\"0.5\" max=\"3.0\" style=\"width:64px\"/> </label>
+      <label> <input id=\"fullscreen\" type=\"checkbox\"/> Tam ekran </label>
+      <button class=\"primary\" id=\"start_btn\" disabled>BAŞLAT</button>
+    </div>
+  </div>
+  <div id=\"game\">
+    <canvas id=\"c\"></canvas>
+    <div class=\"toast\" id=\"toast\" style=\"display:none;\"></div>
+    <div class=\"winner\" id=\"winner\">
+      <img id=\"w_img\" alt=\"winner\"/>
+      <div class=\"uname\" id=\"w_name\"></div>
+    </div>
+  </div>
+</div>
+<script>
+const $ = sel => document.querySelector(sel);
+const igUser = $('#ig_user');
+const igPass = $('#ig_pass');
+const loginBtn = $('#login_btn');
+const startBtn = $('#start_btn');
+const toast = $('#toast');
+const c = $('#c');
+const ctx = c.getContext('2d');
+const winnerEl = $('#winner');
+const wImg = $('#w_img');
+const wName = $('#w_name');
+
+let W=800, H=800, R=370;
+let PLAYER_DIAM=48;
+let SPEED=1.0;
+let running=false, loggedIn=false;
+let players=[]; // {x,y,vx,vy,img,uname,alive}
+let holes=[];   // {x,y,r}
+let lastTs=0;
+
+function show(msg, ms=2000){
+  toast.textContent = msg;
+  toast.style.display = 'block';
+  setTimeout(()=>toast.style.display='none', ms);
+}
+
+async function api(path, opts={}){
+  const res = await fetch(path, Object.assign({credentials:'same-origin'}, opts));
+  if(!res.ok){ throw new Error(await res.text()); }
+  const ct = res.headers.get('content-type')||'';
+  if(ct.includes('application/json')) return res.json();
+  return res.text();
+}
+
+loginBtn.onclick = async ()=>{
+  loginBtn.disabled = true;
+  try{
+    const form = new URLSearchParams();
+    form.set('username', igUser.value.trim());
+    form.set('password', igPass.value);
+    const r = await api('/login', {method:'POST', body:form});
+    if(r.ok){ loggedIn=true; startBtn.disabled=false; show('Giriş başarılı. Başlat butonunu kullan.'); }
+    else { show('Giriş başarısız: '+(r.error||'bilinmiyor')); }
+  }catch(e){ show('Giriş hatası: '+e.message); }
+  finally{ loginBtn.disabled=false; }
+}
+
+function setupCanvas(){
+  W = parseInt(document.getElementById('arena_size').value)||800;
+  PLAYER_DIAM = parseInt(document.getElementById('player_size').value)||48;
+  SPEED = parseFloat(document.getElementById('speed').value)||1.0;
+  H = W; // kare arena
+  c.width = W; c.height = H;
+  const pad = 16; R = Math.min(W,H)/2 - pad; // iç yarıçap
+  const holeR = Math.max(PLAYER_DIAM*0.7, 32);
+  holes = [
+    {x: W/2, y: H/2 - R + 2, r: holeR},
+    {x: W/2 + R - 2, y: H/2, r: holeR},
+    {x: W/2, y: H/2 + R - 2, r: holeR},
+    {x: W/2 - R + 2, y: H/2, r: holeR},
+  ];
+}
+
+async function loadPlayers(){
+  const data = await api('/followers?limit=60');
+  const list = data.items || [];
+  const imgs = await Promise.all(list.map(u=>loadImage(u.avatar_url)));
+  players = imgs.map((img, i)=>{
+    const angle = Math.random()*Math.PI*2;
+    const rr = R*0.7*Math.random();
+    const x = W/2 + Math.cos(angle)*rr;
+    const y = H/2 + Math.sin(angle)*rr;
+    const sp = 60 + Math.random()*60; // px/s
+    const vx = Math.cos(Math.random()*Math.PI*2)*sp;
+    const vy = Math.sin(Math.random()*Math.PI*2)*sp;
+    return {x,y,vx,vy,img,uname:list[i].username,alive:true};
+  });
+}
+
+function loadImage(url){
+  return new Promise((resolve,reject)=>{
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = ()=>resolve(im);
+    im.onerror = reject;
+    im.src = url;
+  });
+}
+
+function toggleFullscreen(){
+  const enabled = document.getElementById('fullscreen').checked;
+  if(enabled){ document.documentElement.requestFullscreen?.(); }
+  else { document.exitFullscreen?.(); }
+}
+
+document.getElementById('fullscreen').addEventListener('change', toggleFullscreen);
+
+startBtn.onclick = async ()=>{
+  if(!loggedIn){ show('Önce giriş yap.'); return; }
+  setupCanvas();
+  try{ await loadPlayers(); }
+  catch(e){ show('Takipçi yüklenemedi: '+e.message); return; }
+  running = true; winnerEl.classList.remove('show');
+  lastTs = performance.now();
+  requestAnimationFrame(tick);
+}
+
+function tick(ts){
+  if(!running) return;
+  const dt = Math.min(0.05, (ts - lastTs)/1000) * SPEED; // saniye
+  lastTs = ts;
+  step(dt);
+  draw();
+  const alive = players.filter(p=>p.alive);
+  if(alive.length<=1){
+    running = false;
+    if(alive.length===1){
+      wImg.src = alive[0].img.src; wName.textContent = '@'+alive[0].uname; winnerEl.classList.add('show');
+      launchFireworks();
+    }
+    return;
+  }
+  requestAnimationFrame(tick);
+}
+
+function step(dt){
+  const rad = PLAYER_DIAM/2;
+  for(const p of players){ if(!p.alive) continue; p.x += p.vx*dt; p.y += p.vy*dt; }
+  for(const p of players){
+    if(!p.alive) continue;
+    const dx = p.x - W/2, dy = p.y - H/2;
+    const dist = Math.hypot(dx,dy);
+    const maxDist = R - rad;
+    if(dist > maxDist){
+      const nx = dx/dist, ny = dy/dist;
+      const vDotN = p.vx*nx + p.vy*ny;
+      p.vx -= 2*vDotN*nx; p.vy -= 2*vDotN*ny;
+      const push = (dist - maxDist) + 0.5;
+      p.x -= nx*push; p.y -= ny*push;
+    }
+  }
+  for(let i=0;i<players.length;i++){
+    const a = players[i]; if(!a.alive) continue;
+    for(let j=i+1;j<players.length;j++){
+      const b = players[j]; if(!b.alive) continue;
+      const dx=b.x-a.x, dy=b.y-a.y; const d2=dx*dx+dy*dy; const minD=PLAYER_DIAM; const minD2=minD*minD;
+      if(d2>0 && d2<minD2){
+        const d=Math.sqrt(d2); const nx=dx/d, ny=dy/d;
+        const overlap = (minD - d)/2; a.x -= nx*overlap; a.y -= ny*overlap; b.x += nx*overlap; b.y += ny*overlap;
+        const av = a.vx*nx + a.vy*ny; const bv = b.vx*nx + b.vy*ny;
+        const diff = bv - av; a.vx += diff*nx; a.vy += diff*ny; b.vx -= diff*nx; b.vy -= diff*ny;
+      }
+    }
+  }
+  for(const p of players){
+    if(!p.alive) continue;
+    for(const h of holes){
+      const d = Math.hypot(p.x - h.x, p.y - h.y);
+      if(d < h.r*0.8){ p.alive=false; break; }
+    }
+  }
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  ctx.translate(W/2, H/2);
+  ctx.beginPath(); ctx.arc(0,0,R,0,Math.PI*2); ctx.strokeStyle='#22304a'; ctx.lineWidth=6; ctx.stroke();
+  for(const h of holes){ ctx.beginPath(); ctx.arc(h.x-W/2, h.y-H/2, h.r, 0, Math.PI*2); ctx.fillStyle='#0b0b0b'; ctx.fill(); }
+  ctx.restore();
+  const rad = PLAYER_DIAM/2;
+  ctx.textAlign='center'; ctx.textBaseline='top'; ctx.font='12px ui-sans-serif, system-ui';
+  for(const p of players){ if(!p.alive) continue; drawAvatar(p.x, p.y, p.img, rad); ctx.fillStyle='#cfd8e3'; ctx.fillText('@'+p.uname, p.x, p.y+rad+4); }
+}
+
+function drawAvatar(x,y,img,rad){
+  ctx.save(); ctx.beginPath(); ctx.arc(x,y,rad,0,Math.PI*2); ctx.closePath(); ctx.clip();
+  ctx.drawImage(img, x-rad, y-rad, rad*2, rad*2);
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(x,y,rad,0,Math.PI*2); ctx.strokeStyle='#6ee7b7'; ctx.lineWidth=2; ctx.stroke();
+}
+
+function launchFireworks(){
+  const particles=[]; const center={x:W/2,y:H/2};
+  for(let k=0;k<12;k++){
+    for(let i=0;i<36;i++){
+      const a = (i/36)*Math.PI*2; const sp = 80+Math.random()*80;
+      particles.push({x:center.x,y:center.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:1});
+    }
+  }
+  const start=performance.now();
+  function fx(ts){
+    draw();
+    for(const p of particles){ if(p.life<=0) continue; p.x+=p.vx*0.016; p.y+=p.vy*0.016; p.vy+=30*0.016; p.life-=0.01; ctx.globalAlpha=Math.max(0,p.life); ctx.fillStyle='#ffd166'; ctx.beginPath(); ctx.arc(p.x,p.y,2,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; }
+  }
+  let n=0; const id=setInterval(()=>{ fx(performance.now()); if(++n>120) clearInterval(id); },16);
+}
+</script>
+</body>
+</html>
+"""
+    return make_response(html)
+
+
+@app.post("/login")
+def login():
+    global IG
+    if Client is None:
+        return jsonify({"ok": False, "error": "instagrapi yüklü değil"}), 500
+    username = request.form.get("username", "").strip()
+    password = request.form.get("password", "")
+    if not username or not password:
+        return jsonify({"ok": False, "error": "Kullanıcı adı/şifre gerekli"}), 400
+    if IG is None:
+        IG = Client()
+        if os.path.exists(SESSION_PATH):
+            try:
+                IG.load_settings(SESSION_PATH)
+            except Exception:
+                pass
+    try:
+        IG.login(username, password)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    save_session()
+    return jsonify({"ok": True})
+
+
+@app.get("/followers")
+def followers():
+    if Client is None:
+        return jsonify({"items": []})
+    if IG is None:
+        return jsonify({"items": []}), 401
+    try:
+        try:
+            IG.get_timeline_feed()
+        except LoginRequired:
+            return jsonify({"items": []}), 401
+        limit = max(4, min(100, int(request.args.get("limit", 60))))
+        me = IG.user_id
+        items = []
+        if me:
+            fols = IG.user_followers(me, amount=limit)
+            for pk, u in fols.items():
+                avatar_url = u.profile_pic_url
+                items.append({
+                    "pk": int(pk),
+                    "username": u.username,
+                    "avatar_url": f"/avatar?u={requests.utils.requote_uri(str(avatar_url))}",
+                })
+        return jsonify({"items": items})
+    except Exception as e:
+        return jsonify({"items": [], "error": str(e)})
+
+
+@lru_cache(maxsize=256)
+@app.get("/avatar")
+def avatar_proxy():
+    url = request.args.get("u")
+    if not url:
+        return ("Missing url", 400)
+    try:
+        r = requests.get(url, timeout=10)
+        r.raise_for_status()
+        im = Image.open(io.BytesIO(r.content)).convert("RGB")
+        im.thumbnail((256, 256))
+        bio = io.BytesIO()
+        im.save(bio, format="JPEG", quality=85)
+        bio.seek(0)
+        return send_file(bio, mimetype="image/jpeg")
+    except Exception:
+        im = Image.new("RGB", (64,64), (20,20,20))
+        bio = io.BytesIO()
+        im.save(bio, format="JPEG")
+        bio.seek(0)
+        return send_file(bio, mimetype="image/jpeg")
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 8000))
+    app.run(host="0.0.0.0", port=port, debug=False)
