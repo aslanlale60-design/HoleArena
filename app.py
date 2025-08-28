@@ -286,50 +286,52 @@ def index():
   <!-- Settings Panel -->
   <div class="settings-panel" id="settingsPanel">
     <div class="container-fluid">
-      <div class="row g-3 align-items-center">
-        <div class="col-12 mb-2">
-          <label class="form-label">Arena Arka Plan Resmi:</label>
-          <input type="file" class="form-control" id="arenaBackground" accept="image/*">
-          <small class="text-muted">Galeriden resim seçin (opsiyonel)</small>
+      <!-- First Row: Background Image -->
+      <div class="row g-2 align-items-center mb-2">
+        <div class="col-6">
+          <label class="form-label small mb-1">Arena Arka Plan:</label>
+          <input type="file" class="form-control form-control-sm" id="arenaBackground" accept="image/*">
+        </div>
+        <div class="col-6 d-flex align-items-end justify-content-end">
+          <button class="btn btn-success" id="startBtn" disabled>
+            <i data-feather="play"></i> BAŞLAT
+          </button>
         </div>
       </div>
-      <div class="row g-3 align-items-center">
+      
+      <!-- Second Row: Settings -->
+      <div class="row g-2 align-items-center">
         <div class="col-auto">
-          <label class="form-label">Arena Genişliği (px):</label>
-          <input type="number" class="form-control" id="arenaWidth" value="900" min="600" max="1600" style="width: 100px;">
+          <label class="form-label small mb-1">Genişlik:</label>
+          <input type="number" class="form-control form-control-sm" id="arenaWidth" value="900" min="600" max="1600" style="width: 85px;">
         </div>
         <div class="col-auto">
-          <label class="form-label">Arena Yüksekliği (px):</label>
-          <input type="number" class="form-control" id="arenaHeight" value="600" min="400" max="1200" style="width: 100px;">
+          <label class="form-label small mb-1">Yükseklik:</label>
+          <input type="number" class="form-control form-control-sm" id="arenaHeight" value="600" min="400" max="1200" style="width: 85px;">
         </div>
         <div class="col-auto">
-          <label class="form-label">Oyuncu Çapı (px):</label>
-          <input type="number" class="form-control" id="playerSize" value="48" min="20" max="120" style="width: 80px;">
+          <label class="form-label small mb-1">Oyuncu:</label>
+          <input type="number" class="form-control form-control-sm" id="playerSize" value="48" min="20" max="120" style="width: 70px;">
         </div>
         <div class="col-auto">
-          <label class="form-label">Diken Sayısı:</label>
-          <input type="number" class="form-control" id="spikeCount" value="4" min="1" max="100" style="width: 80px;">
+          <label class="form-label small mb-1">Diken Sayı:</label>
+          <input type="number" class="form-control form-control-sm" id="spikeCount" value="4" min="1" max="100" style="width: 70px;">
         </div>
         <div class="col-auto">
-          <label class="form-label">Diken Boyutu:</label>
-          <input type="number" class="form-control" id="spikeSize" value="30" min="15" max="80" style="width: 80px;">
+          <label class="form-label small mb-1">Diken Boy:</label>
+          <input type="number" class="form-control form-control-sm" id="spikeSize" value="30" min="15" max="80" style="width: 70px;">
         </div>
         <div class="col-auto">
-          <label class="form-label">Hız:</label>
-          <input type="number" class="form-control" id="gameSpeed" value="1.0" step="0.1" min="0.5" max="3.0" style="width: 80px;">
+          <label class="form-label small mb-1">Hız:</label>
+          <input type="number" class="form-control form-control-sm" id="gameSpeed" value="1.0" step="0.1" min="0.5" max="3.0" style="width: 65px;">
         </div>
         <div class="col-auto">
           <div class="form-check">
             <input class="form-check-input" type="checkbox" id="fullscreenMode">
-            <label class="form-check-label" for="fullscreenMode">
+            <label class="form-check-label small" for="fullscreenMode">
               Tam Ekran
             </label>
           </div>
-        </div>
-        <div class="col-auto">
-          <button class="btn btn-success" id="startBtn" disabled>
-            <i data-feather="play"></i> BAŞLAT
-          </button>
         </div>
       </div>
     </div>

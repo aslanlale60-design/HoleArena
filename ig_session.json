@@ -1,22 +1,22 @@
 {
     "uuids": {
-        "phone_id": "7619b07d-c8eb-4a83-935f-4d7d02e8afcc",
-        "uuid": "36917e9e-2152-4d6a-a9f9-31855dba4780",
-        "client_session_id": "814fc2dd-224b-43d1-a7f6-c1b59f8b9513",
-        "advertising_id": "9d5a846a-99c5-4f4a-8341-785d5f5500c9",
-        "android_device_id": "android-11a5891efe1ebafd",
-        "request_id": "cdb0baef-f659-414f-bf50-59ef766af4ff",
-        "tray_session_id": "c4001073-d6ad-417b-b16f-d3a33afaf27e"
+        "phone_id": "11a8fc5e-22bd-41c5-b507-9acf81ca651a",
+        "uuid": "66518502-0a0e-40a1-817a-ffb31068087c",
+        "client_session_id": "b9a43d57-7b83-442c-95a0-3f337f002a1d",
+        "advertising_id": "c7979bbb-201d-4c8c-910a-aa75eb13f3aa",
+        "android_device_id": "android-f602cb6672711eae",
+        "request_id": "291813d9-ebb9-41cd-b61e-bc5375193aa6",
+        "tray_session_id": "1d75b70c-95f7-4ebf-9213-15c470991036"
     },
-    "mid": "aK-pcgABAAE-3QOwCJBrf_EUaQKB",
+    "mid": "aK-seAABAAG6dSIVk0Knhy3dc2nD",
     "ig_u_rur": null,
     "ig_www_claim": null,
     "authorization_data": {
         "ds_user_id": "76637767994",
-        "sessionid": "76637767994%3AVx6SsQIfN7bArq%3A3%3AAYc3-191_F7XW8kBFrYipPiuLjU0giAg5FtNinYH7w"
+        "sessionid": "76637767994%3AzIVBjxRiTIcD4g%3A24%3AAYd0rMmNlGYvQr0TAxQP-THiVvzXXc6Gh_YZax4Q8A"
     },
     "cookies": {},
-    "last_login": 1756342650.914683,
+    "last_login": 1756343424.3246055,
     "device_settings": {
         "app_version": "269.0.0.18.75",
         "android_version": 26,
