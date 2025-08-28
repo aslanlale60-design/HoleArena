@@ -287,6 +287,13 @@ def index():
   <div class="settings-panel" id="settingsPanel">
     <div class="container-fluid">
       <div class="row g-3 align-items-center">
+        <div class="col-12 mb-2">
+          <label class="form-label">Arena Arka Plan Resmi:</label>
+          <input type="file" class="form-control" id="arenaBackground" accept="image/*">
+          <small class="text-muted">Galeriden resim seçin (opsiyonel)</small>
+        </div>
+      </div>
+      <div class="row g-3 align-items-center">
         <div class="col-auto">
           <label class="form-label">Arena Genişliği (px):</label>
           <input type="number" class="form-control" id="arenaWidth" value="900" min="600" max="1600" style="width: 100px;">
@@ -300,14 +307,12 @@ def index():
           <input type="number" class="form-control" id="playerSize" value="48" min="20" max="120" style="width: 80px;">
         </div>
         <div class="col-auto">
-          <label class="form-label">Delik Sayısı:</label>
-          <select class="form-select" id="holeCount" style="width: 80px;">
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4" selected>4</option>
-            <option value="6">6</option>
-            <option value="8">8</option>
-          </select>
+          <label class="form-label">Diken Sayısı:</label>
+          <input type="number" class="form-control" id="spikeCount" value="4" min="1" max="100" style="width: 80px;">
+        </div>
+        <div class="col-auto">
+          <label class="form-label">Diken Boyutu:</label>
+          <input type="number" class="form-control" id="spikeSize" value="30" min="15" max="80" style="width: 80px;">
         </div>
         <div class="col-auto">
           <label class="form-label">Hız:</label>
@@ -363,11 +368,13 @@ let gameState = {{
   loggedIn: false,
   running: false,
   players: [],
-  holes: [],
+  spikes: [],
   arena: {{ width: 900, height: 600 }},
+  arenaBackground: null,
   settings: {{
     playerDiameter: 48,
-    holeCount: 4,
+    spikeCount: 4,
+    spikeSize: 30,
     gameSpeed: 1.0,
     fullscreen: false
   }},
@@ -394,10 +401,12 @@ const elements = {{
   arenaWidth: document.getElementById('arenaWidth'),
   arenaHeight: document.getElementById('arenaHeight'),
   playerSize: document.getElementById('playerSize'),
-  holeCount: document.getElementById('holeCount'),
+  spikeCount: document.getElementById('spikeCount'),
+  spikeSize: document.getElementById('spikeSize'),
   gameSpeed: document.getElementById('gameSpeed'),
   fullscreenMode: document.getElementById('fullscreenMode'),
-  startBtn: document.getElementById('startBtn')
+  startBtn: document.getElementById('startBtn'),
+  arenaBackground: document.getElementById('arenaBackground')
 }};
 
 // Utility functions
@@ -486,15 +495,16 @@ function setupCanvas() {{
   gameState.arena.width = width;
   gameState.arena.height = height;
   gameState.settings.playerDiameter = parseInt(elements.playerSize.value) || 48;
-  gameState.settings.holeCount = parseInt(elements.holeCount.value) || 4;
+  gameState.settings.spikeCount = parseInt(elements.spikeCount.value) || 4;
+  gameState.settings.spikeSize = parseInt(elements.spikeSize.value) || 30;
   gameState.settings.gameSpeed = parseFloat(elements.gameSpeed.value) || 1.0;
   gameState.settings.fullscreen = elements.fullscreenMode.checked;
   
   elements.canvas.width = width;
   elements.canvas.height = height;
   
-  // Setup holes along perimeter
-  setupHoles();
+  // Setup spikes along perimeter
+  setupSpikes();
   
   // Apply fullscreen if enabled
   if (gameState.settings.fullscreen) {{
@@ -502,29 +512,30 @@ function setupCanvas() {{
   }}
 }}
 
-// Setup holes that move around the perimeter
-function setupHoles() {{
+// Setup spikes that move around the perimeter
+function setupSpikes() {{
   const {{ width, height }} = gameState.arena;
-  const holeRadius = Math.max(gameState.settings.playerDiameter * 0.8, 30);
-  const holeCount = gameState.settings.holeCount;
+  const spikeSize = gameState.settings.spikeSize;
+  const spikeCount = gameState.settings.spikeCount;
   
-  gameState.holes = [];
+  gameState.spikes = [];
   
   // Calculate perimeter positions
   const perimeter = 2 * (width + height);
-  const spacing = perimeter / holeCount;
+  const spacing = perimeter / spikeCount;
   
-  for (let i = 0; i < holeCount; i++) {{
-    const progress = (i * spacing) % perimeter;
+  for (let i = 0; i < spikeCount; i++) {{
+    const progress = (i * spacing + Math.random() * spacing * 0.5) % perimeter;
     const position = getPerimeterPosition(progress, width, height);
     
-    gameState.holes.push({{
+    gameState.spikes.push({{
       x: position.x,
       y: position.y,
-      radius: holeRadius,
+      size: spikeSize,
       progress: progress,
-      speed: 30 + Math.random() * 20, // pixels per second along perimeter
-      clockwise: Math.random() > 0.5
+      speed: 20 + Math.random() * 30, // pixels per second along perimeter
+      clockwise: Math.random() > 0.5,
+      rotation: Math.random() * Math.PI * 2
     }});
   }}
 }}
@@ -655,16 +666,17 @@ function gameLoop(timestamp) {{
 function updateGame(deltaTime) {{
   const {{ width, height }} = gameState.arena;
   
-  // Update hole positions
-  for (const hole of gameState.holes) {{
-    const direction = hole.clockwise ? 1 : -1;
-    hole.progress += hole.speed * deltaTime * direction;
+  // Update spike positions
+  for (const spike of gameState.spikes) {{
+    const direction = spike.clockwise ? 1 : -1;
+    spike.progress += spike.speed * deltaTime * direction;
     const perimeter = 2 * (width + height);
-    hole.progress = ((hole.progress % perimeter) + perimeter) % perimeter;
+    spike.progress = ((spike.progress % perimeter) + perimeter) % perimeter;
     
-    const position = getPerimeterPosition(hole.progress, width, height);
-    hole.x = position.x;
-    hole.y = position.y;
+    const position = getPerimeterPosition(spike.progress, width, height);
+    spike.x = position.x;
+    spike.y = position.y;
+    spike.rotation += deltaTime * 2; // Rotate spikes
   }}
   
   // Update player positions
@@ -738,16 +750,17 @@ function updateGame(deltaTime) {{
     }}
   }}
   
-  // Check hole collisions
+  // Check spike collisions
   for (const player of gameState.players) {{
     if (!player.alive) continue;
     
-    for (const hole of gameState.holes) {{
-      const dx = player.x - hole.x;
-      const dy = player.y - hole.y;
+    for (const spike of gameState.spikes) {{
+      const dx = player.x - spike.x;
+      const dy = player.y - spike.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
       
-      if (distance < hole.radius * 0.9) {{
+      // Check collision with spike tip (smaller collision area)
+      if (distance < spike.size * 0.4) {{
         player.alive = false;
         break;
       }}
@@ -764,23 +777,26 @@ function renderGame() {{
   ctx.clearRect(0, 0, width, height);
   
   // Draw arena background
-  ctx.fillStyle = 'var(--arena-bg)';
-  ctx.fillRect(0, 0, width, height);
+  if (gameState.arenaBackground && gameState.arenaBackground.complete) {{
+    // Draw background image
+    ctx.drawImage(gameState.arenaBackground, 0, 0, width, height);
+    // Add slight overlay for better visibility
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.fillRect(0, 0, width, height);
+  }} else {{
+    // Default black background
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, height);
+  }}
   
   // Draw arena border
-  ctx.strokeStyle = 'var(--arena-border)';
+  ctx.strokeStyle = '#22304a';
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, width - 4, height - 4);
   
-  // Draw holes
-  for (const hole of gameState.holes) {{
-    ctx.beginPath();
-    ctx.arc(hole.x, hole.y, hole.radius, 0, Math.PI * 2);
-    ctx.fillStyle = 'var(--hole-color)';
-    ctx.fill();
-    ctx.strokeStyle = 'var(--arena-border)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+  // Draw spikes
+  for (const spike of gameState.spikes) {{
+    drawSpike(ctx, spike.x, spike.y, spike.size, spike.rotation);
   }}
   
   // Draw players
@@ -953,7 +969,7 @@ document.getElementById('restartBtn').addEventListener('click', () => {{
   
   // Reset game state
   gameState.players = [];
-  gameState.holes = [];
+  gameState.spikes = [];
   
   // Clear canvas
   elements.ctx.clearRect(0, 0, gameState.arena.width, gameState.arena.height);
@@ -983,12 +999,65 @@ document.getElementById('backToSettingsBtn').addEventListener('click', () => {{
   
   // Reset game state
   gameState.players = [];
-  gameState.holes = [];
+  gameState.spikes = [];
   
   // Clear canvas
   elements.ctx.clearRect(0, 0, gameState.arena.width, gameState.arena.height);
   
   feather.replace();
+}});
+
+// Spike drawing function
+function drawSpike(ctx, x, y, size, rotation) {{
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  
+  // Draw red spike with sharp triangular shape
+  ctx.beginPath();
+  ctx.moveTo(0, -size); // Top point (sharp tip)
+  ctx.lineTo(-size * 0.3, size * 0.5); // Bottom left
+  ctx.lineTo(size * 0.3, size * 0.5); // Bottom right
+  ctx.closePath();
+  
+  // Fill with red gradient
+  const gradient = ctx.createLinearGradient(0, -size, 0, size * 0.5);
+  gradient.addColorStop(0, '#ff4444'); // Bright red at tip
+  gradient.addColorStop(1, '#cc0000'); // Dark red at base
+  ctx.fillStyle = gradient;
+  ctx.fill();
+  
+  // Add black outline
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  
+  // Add highlight on the tip
+  ctx.beginPath();
+  ctx.moveTo(0, -size);
+  ctx.lineTo(-size * 0.15, -size * 0.7);
+  ctx.strokeStyle = '#ff8888';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  
+  ctx.restore();
+}}
+
+// Background image handling
+elements.arenaBackground.addEventListener('change', (event) => {{
+  const file = event.target.files[0];
+  if (file) {{
+    const reader = new FileReader();
+    reader.onload = (e) => {{
+      const img = new Image();
+      img.onload = () => {{
+        gameState.arenaBackground = img;
+        showToast('Arena arka planı yüklendi!', 'success');
+      }};
+      img.src = e.target.result;
+    }};
+    reader.readAsDataURL(file);
+  }}
 }});
 
 // Initialize
