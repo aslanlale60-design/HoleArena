@@ -598,9 +598,11 @@ async function loadPlayers() {{
       const centerX = gameState.arena.width / 2;
       const centerY = gameState.arena.height / 2;
       
-      const speed = 80; // Base speed for all players
-      const vx = (Math.random() - 0.5) * speed;
-      const vy = (Math.random() - 0.5) * speed;
+      // Use consistent speed for all players based on game speed setting
+      const baseSpeed = 60 * gameState.settings.gameSpeed;
+      const angle = Math.random() * Math.PI * 2;
+      const vx = Math.cos(angle) * baseSpeed;
+      const vy = Math.sin(angle) * baseSpeed;
       
       return {{
         x: centerX + Math.cos(angle) * distance,
@@ -770,9 +772,10 @@ function updateGame(deltaTime) {{
       const dy = player.y - spike.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
       
-      // Check collision with entire spike body (not just tip)
-      if (distance < spike.size * 0.8) {{
+      // Check collision with spike (player radius + spike collision area)
+      if (distance < player.radius + spike.size * 0.5) {{
         player.alive = false;
+        console.log(`Player ${{player.username}} hit spike at distance ${{distance}}`);
         break;
       }}
     }}
@@ -789,11 +792,36 @@ function renderGame() {{
   
   // Draw arena background
   if (gameState.arenaBackground && gameState.arenaBackground.complete) {{
-    // Draw background image
-    ctx.drawImage(gameState.arenaBackground, 0, 0, width, height);
+    // Save context for proper image rendering
+    ctx.save();
+    
+    // Draw background image with proper scaling
+    const bgAspectRatio = gameState.arenaBackground.width / gameState.arenaBackground.height;
+    const arenaAspectRatio = width / height;
+    
+    let drawWidth, drawHeight, drawX, drawY;
+    
+    if (bgAspectRatio > arenaAspectRatio) {{
+      // Image is wider, fit by height
+      drawHeight = height;
+      drawWidth = height * bgAspectRatio;
+      drawX = (width - drawWidth) / 2;
+      drawY = 0;
+    }} else {{
+      // Image is taller, fit by width
+      drawWidth = width;
+      drawHeight = width / bgAspectRatio;
+      drawX = 0;
+      drawY = (height - drawHeight) / 2;
+    }}
+    
+    ctx.drawImage(gameState.arenaBackground, drawX, drawY, drawWidth, drawHeight);
+    
     // Add slight overlay for better visibility
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
     ctx.fillRect(0, 0, width, height);
+    
+    ctx.restore();
   }} else {{
     // Default black background
     ctx.fillStyle = '#000000';
