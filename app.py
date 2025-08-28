@@ -598,11 +598,15 @@ async function loadPlayers() {{
       const centerX = gameState.arena.width / 2;
       const centerY = gameState.arena.height / 2;
       
+      const speed = 80; // Base speed for all players
+      const vx = (Math.random() - 0.5) * speed;
+      const vy = (Math.random() - 0.5) * speed;
+      
       return {{
         x: centerX + Math.cos(angle) * distance,
         y: centerY + Math.sin(angle) * distance,
-        vx: (Math.random() - 0.5) * 100, // velocity in pixels/second
-        vy: (Math.random() - 0.5) * 100,
+        vx: vx,
+        vy: vy,
         img: img,
         username: user.username,
         alive: true,
@@ -766,8 +770,8 @@ function updateGame(deltaTime) {{
       const dy = player.y - spike.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
       
-      // Check collision with spike (more sensitive detection)
-      if (distance < spike.size * 0.6) {{
+      // Check collision with entire spike body (not just tip)
+      if (distance < spike.size * 0.8) {{
         player.alive = false;
         break;
       }}
@@ -858,9 +862,13 @@ function renderGame() {{
     ctx.lineWidth = 2;
     ctx.stroke();
     
-    // Draw username
-    ctx.fillStyle = '#cfd8e3';
-    ctx.fillText(`@${{player.username}}`, player.x, player.y + player.radius + 4);
+    // Draw username below player
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '11px ui-sans-serif, system-ui';
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2;
+    ctx.strokeText(`@${{player.username}}`, player.x, player.y + player.radius + 16);
+    ctx.fillText(`@${{player.username}}`, player.x, player.y + player.radius + 16);
   }}
 }}
 
