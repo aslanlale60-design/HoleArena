@@ -255,6 +255,16 @@ def index():
     color: var(--bs-light);
     box-shadow: 0 0 0 0.25rem rgba(var(--bs-primary-rgb), 0.25);
   }}
+  
+  /* Recording animation */
+  .recording-icon {{
+    animation: recording-pulse 1s ease-in-out infinite;
+  }}
+  
+  @keyframes recording-pulse {{
+    0%, 100% {{ opacity: 1; transform: scale(1); }}
+    50% {{ opacity: 0.5; transform: scale(1.1); }}
+  }}
 </style>
 </head>
 <body>
@@ -349,13 +359,19 @@ def index():
     <div class="winner-overlay" id="winnerOverlay">
       <img class="winner-avatar" id="winnerAvatar" alt="winner">
       <div class="winner-username" id="winnerUsername"></div>
-      <div class="d-flex gap-2 mt-3">
+      <div class="d-flex gap-2 mt-3 flex-wrap justify-content-center">
         <button class="btn btn-success" id="restartBtn">
           <i data-feather="play"></i> Yeniden Başlat
         </button>
         <button class="btn btn-outline-light" id="backToSettingsBtn">
           <i data-feather="settings"></i> Ayarlara Dön
         </button>
+        <div id="recordingStatus" class="btn btn-outline-danger" style="display: none;">
+          <i data-feather="circle" class="recording-icon"></i> Kayıt Alınıyor...
+        </div>
+        <a id="downloadLink" class="btn btn-success" style="display: none;" download="oyun-kaydi.mp4">
+          <i data-feather="download"></i> Kaydı İndir
+        </a>
       </div>
     </div>
   </div>
@@ -385,7 +401,13 @@ let gameState = {{
     gameSpeed: 1.0,
     fullscreen: false
   }},
-  lastTimestamp: 0
+  lastTimestamp: 0,
+  recording: {{
+    mediaRecorder: null,
+    chunks: [],
+    isRecording: false,
+    stream: null
+  }}
 }};
 
 // DOM elements
@@ -452,6 +474,93 @@ async function apiCall(path, options = {{}}) {{
     return response.text();
   }} catch (error) {{
     throw new Error(`API Error: ${{error.message}}`);
+  }}
+}}
+
+// Screen recording functions
+async function startRecording() {{
+  try {{
+    // Get canvas stream with high quality
+    gameState.recording.stream = elements.canvas.captureStream(60); // 60 FPS
+    
+    const options = {{
+      mimeType: 'video/mp4; codecs=h264',
+      videoBitsPerSecond: 8000000 // 8 Mbps for high quality
+    }};
+    
+    // Fallback to webm if mp4 not supported
+    if (!MediaRecorder.isTypeSupported(options.mimeType)) {{
+      options.mimeType = 'video/webm; codecs=vp9';
+    }}
+    
+    gameState.recording.mediaRecorder = new MediaRecorder(gameState.recording.stream, options);
+    gameState.recording.chunks = [];
+    
+    gameState.recording.mediaRecorder.ondataavailable = (event) => {{
+      if (event.data.size > 0) {{
+        gameState.recording.chunks.push(event.data);
+      }}
+    }};
+    
+    gameState.recording.mediaRecorder.onstop = () => {{
+      const blob = new Blob(gameState.recording.chunks, {{
+        type: gameState.recording.mediaRecorder.mimeType
+      }});
+      
+      // Create filename with timestamp
+      const now = new Date();
+      const timestamp = now.toLocaleString('tr-TR', {{
+        year: 'numeric',
+        month: '2-digit', 
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      }}).replace(/[/:]/g, '-').replace(/[, ]/g, '_');
+      
+      const extension = gameState.recording.mediaRecorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const filename = `Instagram_Follower_Arena_${{timestamp}}.${{extension}}`;
+      
+      // Create download link
+      const url = URL.createObjectURL(blob);
+      const downloadLink = document.getElementById('downloadLink');
+      downloadLink.href = url;
+      downloadLink.download = filename;
+      downloadLink.style.display = 'inline-block';
+      
+      // Hide recording status
+      document.getElementById('recordingStatus').style.display = 'none';
+      
+      showToast('Yüksek kaliteli oyun kaydı hazır! İndirebilirsiniz.', 'success', 5000);
+    }};
+    
+    gameState.recording.mediaRecorder.start(100); // Record in 100ms chunks
+    gameState.recording.isRecording = true;
+    
+    // Show recording status
+    document.getElementById('recordingStatus').style.display = 'inline-block';
+    
+    // Re-render feather icons for the new recording icon
+    feather.replace();
+    
+    console.log('Recording started with', gameState.recording.mediaRecorder.mimeType);
+  }} catch (error) {{
+    console.error('Recording failed to start:', error);
+    showToast('Kayıt başlatılamadı: ' + error.message, 'danger');
+  }}
+}}
+
+function stopRecording() {{
+  if (gameState.recording.isRecording && gameState.recording.mediaRecorder) {{
+    gameState.recording.mediaRecorder.stop();
+    gameState.recording.isRecording = false;
+    
+    // Stop all tracks
+    if (gameState.recording.stream) {{
+      gameState.recording.stream.getTracks().forEach(track => track.stop());
+    }}
+    
+    console.log('Recording stopped');
   }}
 }}
 
@@ -643,8 +752,11 @@ elements.startBtn.addEventListener('click', async () => {{
     elements.winnerOverlay.classList.remove('show');
     gameState.lastTimestamp = performance.now();
     
+    // Start screen recording
+    await startRecording();
+    
     requestAnimationFrame(gameLoop);
-    showToast('Oyun başladı!', 'success');
+    showToast('Oyun başladı! Kayıt alınıyor...', 'success');
   }} catch (error) {{
     showToast(error.message, 'danger');
     elements.startBtn.disabled = false;
@@ -667,6 +779,10 @@ function gameLoop(timestamp) {{
   const alivePlayers = gameState.players.filter(p => p.alive);
   if (alivePlayers.length <= 1) {{
     gameState.running = false;
+    
+    // Stop recording when game ends
+    stopRecording();
+    
     if (alivePlayers.length === 1) {{
       showWinner(alivePlayers[0]);
     }}
@@ -1010,9 +1126,17 @@ window.addEventListener('resize', () => {{
 // Restart game functionality
 document.getElementById('restartBtn').addEventListener('click', () => {{
   gameState.running = false;
+  
+  // Stop any active recording
+  stopRecording();
+  
   elements.winnerOverlay.classList.remove('show');
   elements.startBtn.disabled = false;
   elements.startBtn.innerHTML = '<i data-feather="play"></i> BAŞLAT';
+  
+  // Hide recording UI elements
+  document.getElementById('recordingStatus').style.display = 'none';
+  document.getElementById('downloadLink').style.display = 'none';
   
   // Reset game state
   gameState.players = [];
@@ -1030,10 +1154,18 @@ document.getElementById('restartBtn').addEventListener('click', () => {{
 // Back to settings functionality  
 document.getElementById('backToSettingsBtn').addEventListener('click', () => {{
   gameState.running = false;
+  
+  // Stop any active recording
+  stopRecording();
+  
   elements.winnerOverlay.classList.remove('show');
   elements.settingsPanel.classList.remove('hidden');
   elements.startBtn.disabled = false;
   elements.startBtn.innerHTML = '<i data-feather="play"></i> BAŞLAT';
+  
+  // Hide recording UI elements
+  document.getElementById('recordingStatus').style.display = 'none';
+  document.getElementById('downloadLink').style.display = 'none';
   
   // Reset fullscreen if active
   if (elements.fullscreenMode.checked) {{
