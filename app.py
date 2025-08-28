@@ -536,8 +536,7 @@ function setupSpikes() {{
       size: spikeSize,
       progress: progress,
       speed: 20 + Math.random() * 30, // pixels per second along perimeter
-      clockwise: Math.random() > 0.5,
-      rotation: Math.random() * Math.PI * 2
+      clockwise: Math.random() > 0.5
     }});
   }}
 }}
@@ -678,7 +677,6 @@ function updateGame(deltaTime) {{
     const position = getPerimeterPosition(spike.progress, width, height);
     spike.x = position.x;
     spike.y = position.y;
-    spike.rotation += deltaTime * 2; // Rotate spikes
   }}
   
   // Update player positions
@@ -798,7 +796,11 @@ function renderGame() {{
   
   // Draw spikes
   for (const spike of gameState.spikes) {{
-    drawSpike(ctx, spike.x, spike.y, spike.size, spike.rotation);
+    // Calculate rotation to point toward arena center
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const angle = Math.atan2(centerY - spike.y, centerX - spike.x) + Math.PI / 2;
+    drawSpike(ctx, spike.x, spike.y, spike.size, angle);
   }}
   
   // Draw players
