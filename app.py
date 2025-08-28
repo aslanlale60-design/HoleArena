@@ -129,7 +129,7 @@ def index():
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--arena-bg);
+    background: #000000;
     overflow: hidden;
   }}
   
@@ -338,9 +338,14 @@ def index():
     <div class="winner-overlay" id="winnerOverlay">
       <img class="winner-avatar" id="winnerAvatar" alt="winner">
       <div class="winner-username" id="winnerUsername"></div>
-      <button class="btn btn-outline-light" onclick="location.reload()">
-        <i data-feather="refresh-cw"></i> Yeni Oyun
-      </button>
+      <div class="d-flex gap-2 mt-3">
+        <button class="btn btn-success" id="restartBtn">
+          <i data-feather="play"></i> Yeniden Başlat
+        </button>
+        <button class="btn btn-outline-light" id="backToSettingsBtn">
+          <i data-feather="settings"></i> Ayarlara Dön
+        </button>
+      </div>
     </div>
   </div>
 
@@ -561,7 +566,7 @@ async function loadPlayers() {{
         img.crossOrigin = 'anonymous';
         img.onload = () => resolve({{ img, user }});
         img.onerror = () => resolve({{ img: null, user }});
-        img.src = user.avatar_url;
+        img.src = '/avatar/' + encodeURIComponent(user.avatar_url);
       }});
     }});
     
@@ -787,7 +792,7 @@ function renderGame() {{
     if (!player.alive) continue;
     
     // Draw avatar
-    if (player.img) {{
+    if (player.img && player.img.complete && player.img.naturalWidth > 0) {{
       ctx.save();
       ctx.beginPath();
       ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
@@ -801,6 +806,21 @@ function renderGame() {{
         player.radius * 2,
         player.radius * 2
       );
+      ctx.restore();
+    }} else {{
+      // Draw fallback avatar (colored circle with initial)
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+      ctx.fillStyle = `hsl(${{(player.username.charCodeAt(0) * 137) % 360}}, 50%, 50%)`;
+      ctx.fill();
+      
+      // Draw username initial
+      ctx.save();
+      ctx.fillStyle = 'white';
+      ctx.font = `${{player.radius}}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(player.username.charAt(0).toUpperCase(), player.x, player.y);
       ctx.restore();
     }}
     
@@ -922,6 +942,53 @@ window.addEventListener('resize', () => {{
     canvas.style.width = `${{gameState.arena.width * scale}}px`;
     canvas.style.height = `${{gameState.arena.height * scale}}px`;
   }}
+}});
+
+// Restart game functionality
+document.getElementById('restartBtn').addEventListener('click', () => {{
+  gameState.running = false;
+  elements.winnerOverlay.classList.remove('show');
+  elements.startBtn.disabled = false;
+  elements.startBtn.innerHTML = '<i data-feather="play"></i> BAŞLAT';
+  
+  // Reset game state
+  gameState.players = [];
+  gameState.holes = [];
+  
+  // Clear canvas
+  elements.ctx.clearRect(0, 0, gameState.arena.width, gameState.arena.height);
+  
+  // Start new game automatically
+  elements.startBtn.click();
+  
+  feather.replace();
+}});
+
+// Back to settings functionality  
+document.getElementById('backToSettingsBtn').addEventListener('click', () => {{
+  gameState.running = false;
+  elements.winnerOverlay.classList.remove('show');
+  elements.settingsPanel.classList.remove('hidden');
+  elements.startBtn.disabled = false;
+  elements.startBtn.innerHTML = '<i data-feather="play"></i> BAŞLAT';
+  
+  // Reset fullscreen if active
+  if (elements.fullscreenMode.checked) {{
+    elements.fullscreenMode.checked = false;
+    if (document.exitFullscreen) {{
+      document.exitFullscreen();
+    }}
+    elements.appContainer.classList.remove('fullscreen');
+  }}
+  
+  // Reset game state
+  gameState.players = [];
+  gameState.holes = [];
+  
+  // Clear canvas
+  elements.ctx.clearRect(0, 0, gameState.arena.width, gameState.arena.height);
+  
+  feather.replace();
 }});
 
 // Initialize
