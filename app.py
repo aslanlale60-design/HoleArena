@@ -322,6 +322,10 @@ def index():
           <input type="number" class="form-control form-control-sm" id="spikeSize" value="30" min="15" max="80" style="width: 70px;">
         </div>
         <div class="col-auto">
+          <label class="form-label small mb-1">Diken Renk:</label>
+          <input type="color" class="form-control form-control-color form-control-sm" id="spikeColor" value="#ff0000" style="width: 60px; height: 32px;">
+        </div>
+        <div class="col-auto">
           <label class="form-label small mb-1">Hız:</label>
           <input type="number" class="form-control form-control-sm" id="gameSpeed" value="1.0" step="0.1" min="0.5" max="3.0" style="width: 65px;">
         </div>
@@ -377,6 +381,7 @@ let gameState = {{
     playerDiameter: 48,
     spikeCount: 4,
     spikeSize: 30,
+    spikeColor: '#ff0000',
     gameSpeed: 1.0,
     fullscreen: false
   }},
@@ -405,6 +410,7 @@ const elements = {{
   playerSize: document.getElementById('playerSize'),
   spikeCount: document.getElementById('spikeCount'),
   spikeSize: document.getElementById('spikeSize'),
+  spikeColor: document.getElementById('spikeColor'),
   gameSpeed: document.getElementById('gameSpeed'),
   fullscreenMode: document.getElementById('fullscreenMode'),
   startBtn: document.getElementById('startBtn'),
@@ -499,6 +505,7 @@ function setupCanvas() {{
   gameState.settings.playerDiameter = parseInt(elements.playerSize.value) || 48;
   gameState.settings.spikeCount = parseInt(elements.spikeCount.value) || 4;
   gameState.settings.spikeSize = parseInt(elements.spikeSize.value) || 30;
+  gameState.settings.spikeColor = elements.spikeColor.value || '#ff0000';
   gameState.settings.gameSpeed = parseFloat(elements.gameSpeed.value) || 1.0;
   gameState.settings.fullscreen = elements.fullscreenMode.checked;
   
@@ -759,8 +766,8 @@ function updateGame(deltaTime) {{
       const dy = player.y - spike.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
       
-      // Check collision with spike tip (smaller collision area)
-      if (distance < spike.size * 0.4) {{
+      // Check collision with spike (more sensitive detection)
+      if (distance < spike.size * 0.6) {{
         player.alive = false;
         break;
       }}
@@ -800,7 +807,7 @@ function renderGame() {{
     const centerX = width / 2;
     const centerY = height / 2;
     const angle = Math.atan2(centerY - spike.y, centerX - spike.x) + Math.PI / 2;
-    drawSpike(ctx, spike.x, spike.y, spike.size, angle);
+    drawSpike(ctx, spike.x, spike.y, spike.size, angle, gameState.settings.spikeColor);
   }}
   
   // Draw players
@@ -1012,22 +1019,24 @@ document.getElementById('backToSettingsBtn').addEventListener('click', () => {{
 }});
 
 // Spike drawing function
-function drawSpike(ctx, x, y, size, rotation) {{
+function drawSpike(ctx, x, y, size, rotation, color = '#ff0000') {{
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rotation);
   
-  // Draw red spike with sharp triangular shape
+  // Draw spike as straight triangle pointing inward
   ctx.beginPath();
-  ctx.moveTo(0, -size); // Top point (sharp tip)
-  ctx.lineTo(-size * 0.3, size * 0.5); // Bottom left
-  ctx.lineTo(size * 0.3, size * 0.5); // Bottom right
+  ctx.moveTo(0, -size); // Sharp tip
+  ctx.lineTo(-size * 0.2, size * 0.3); // Bottom left
+  ctx.lineTo(size * 0.2, size * 0.3); // Bottom right
   ctx.closePath();
   
-  // Fill with red gradient
-  const gradient = ctx.createLinearGradient(0, -size, 0, size * 0.5);
-  gradient.addColorStop(0, '#ff4444'); // Bright red at tip
-  gradient.addColorStop(1, '#cc0000'); // Dark red at base
+  // Create gradient with selected color
+  const gradient = ctx.createLinearGradient(0, -size, 0, size * 0.3);
+  // Lighten color for tip
+  const lightColor = lightenColor(color, 0.3);
+  gradient.addColorStop(0, lightColor);
+  gradient.addColorStop(1, color);
   ctx.fillStyle = gradient;
   ctx.fill();
   
@@ -1039,12 +1048,21 @@ function drawSpike(ctx, x, y, size, rotation) {{
   // Add highlight on the tip
   ctx.beginPath();
   ctx.moveTo(0, -size);
-  ctx.lineTo(-size * 0.15, -size * 0.7);
-  ctx.strokeStyle = '#ff8888';
+  ctx.lineTo(-size * 0.1, -size * 0.7);
+  ctx.strokeStyle = lightenColor(color, 0.5);
   ctx.lineWidth = 1;
   ctx.stroke();
   
   ctx.restore();
+}}
+
+// Helper function to lighten color
+function lightenColor(color, amount) {{
+  const num = parseInt(color.replace('#', ''), 16);
+  const r = Math.min(255, (num >> 16) + Math.round(255 * amount));
+  const g = Math.min(255, ((num >> 8) & 0x00FF) + Math.round(255 * amount));
+  const b = Math.min(255, (num & 0x0000FF) + Math.round(255 * amount));
+  return `#${{((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}}`;
 }}
 
 // Background image handling
